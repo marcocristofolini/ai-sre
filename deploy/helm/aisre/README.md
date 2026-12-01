@@ -241,11 +241,15 @@ No dashboard, o admin local (`auth.adminUser`) pode aprovar **independentemente*
 - O Postgres roda com `readOnlyRootFilesystem: false` (emptyDirs montados em `/tmp` e `/var/run/postgresql`).
 - O placar de precisão (`/scoreboard`) mostra "Sem medição ainda" até haver um placar no contêiner (veja abaixo).
 
-## O que NÃO foi verificado
+## Exemplo para staging
 
-Este chart foi escrito e testado apenas de forma estática (testes em `tests/deploy`, PyYAML e inspeção de texto):
+Veja [`values-staging.example.yaml`](values-staging.example.yaml): traz **LLM local** (`llm.externalConsent=false`) e **Postgres embutido com PVC** por padrão, além de blocos comentados para LLM externo (`anthropic` + `externalConsent=true`) e Postgres externo com `pgvector`, `Ingress` com TLS (mantendo `/alerts/webhook` e `/metrics` internos), `NetworkPolicy` e `llm.maxTokensPerInvestigation`.
 
-- NÃO foi executado `helm lint` nem `helm template` (o `helm` não estava disponível); os testes de renderização
-  são pulados sem o binário e devem ser rodados onde ele existir.
-- NÃO foi feita instalação em cluster real (nem `kind`), nem envio de alerta de teste ponta a ponta.
-- NÃO foi feito `docker build` da imagem; a execução do Postgres (pgvector) como não-root com os emptyDirs também não foi exercitada.
+## Métricas (`/metrics`)
+
+O app expõe `GET /metrics` em formato texto Prometheus (`aisre_investigations_total`, `aisre_investigation_duration_seconds`, `aisre_investigations_pending`, `aisre_investigations_in_flight` e `aisre_llm_tokens_total`). A rota fica **fora** de `ingress.publicPrefixes` por padrão (acessível apenas via Service interno pelo Prometheus do cluster).
+
+## Estado de verificação do chart
+
+- **Verificado:** `helm lint`, `helm template` (incluindo Ingress e `values-staging.example.yaml`), suíte `tests/deploy` no GitHub Actions e `helm install` completo (com Postgres + `pgvector` e `wait-for-postgres`) em cluster `kind` (`v0.1.1`).
+- **Ainda NÃO foi verificado:** instalação em cluster tipo produção com Ingress/TLS real, `NetworkPolicy` ativa em CNI de produção e Slack Interactivity real.
