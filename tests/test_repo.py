@@ -57,8 +57,11 @@ def test_ci_workflow_is_least_privilege_and_covers_python_web_helm():
     assert "azure/setup-helm@v4" in uses
     assert re.search(r"version: v3\.\d+\.\d+", text) and 'node-version: "22"' in text
     for needle in ("pytest tests -W error", "npm --prefix web ci", "npm --prefix web test",
-                   "helm lint deploy/helm/aisre", "pytest tests/deploy"):
+                   "helm lint deploy/helm/aisre", "pytest tests/deploy",
+                   "pgvector/pgvector:0.8.0-pg17", "pytest tests/test_db_postgres.py"):
         assert needle in text, needle
+    assert "postgres" in wf["jobs"]
+    assert wf["jobs"]["postgres"]["services"]["postgres"]["image"] == "pgvector/pgvector:0.8.0-pg17"
 
 
 def test_release_workflow_publishes_image_and_chart_safely():

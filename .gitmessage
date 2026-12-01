@@ -1,0 +1,27 @@
+# <tipo>(<escopo>): <assunto>
+# |<----  Use no máximo 50 caracteres no assunto  ---->|
+#
+# Tipos:
+#   feat     - Nova funcionalidade
+#   fix      - Correção de bug
+#   docs     - Documentação
+#   style    - Formatação (sem mudança de comportamento)
+#   refactor - Refatoração (sem nova feature nem bugfix)
+#   test     - Adição ou ajuste de testes
+#   chore    - Manutenção, dependências ou configuração
+#   perf     - Melhoria de desempenho
+#   ci       - Pipelines e workflows de CI/CD
+#   revert   - Reversão de commit anterior
+#   release  - Preparação de versão / tag
+#
+# Escopos comuns neste repo (opcional):
+#   agent, llm, harness, eval, chart, deploy, web, api, db, docker, readme, repo
+#
+# Assunto: modo imperativo/direto, sem ponto final (ex.: fix(chart): espera o Postgres antes de iniciar o app)
+#
+# [corpo opcional] - explique o porquê da mudança, não o que o diff já mostra.
+# |<----   Quebre as linhas do corpo em 72 caracteres   ---->|
+#
+# [rodapé opcional] - Breaking changes ou referências a issues:
+#   BREAKING CHANGE: <descrição>
+#   Closes #<número>
