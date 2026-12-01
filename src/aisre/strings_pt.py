@@ -45,6 +45,7 @@ ERRO_EVAL_CONTEXTO = (
     "dedicado. Para outro cluster (por sua conta e risco) use --allow-non-kind."
 )
 AVISO_LLM_FALHA_INVESTIGACAO = "falha do provedor de LLM durante a investigação ({tipo}); resultado: não sei"
+AVISO_LLM_TETO_TOKENS = "teto de tokens da investigação atingido ({usados}/{limite}); resultado: não sei"
 
 # API, armazenamento e memória
 ERRO_WEBHOOK_JSON_INVALIDO = "Corpo da requisição não é um JSON válido."

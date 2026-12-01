@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Callable
 from datetime import datetime
 from typing import get_args
 
@@ -11,7 +12,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from aisre import strings_pt as t
 from aisre.agent import prompts as p
-from aisre.llm.base import LLMProvider, Message, ToolCall
+from aisre.llm.base import LLMProvider, Message, TokenUsage, ToolCall
 from aisre.llm.gate import ConsentRequired
 from aisre.schemas import RCA, Evidence
 from aisre.tools.base import Tool, ToolResult, safe_error_text
@@ -165,14 +166,19 @@ async def investigate(
     max_steps: int = 12,
     past: list | None = None,
     runbooks: list | None = None,
+    max_tokens: int = 0,
+    on_usage: Callable[[TokenUsage], None] | None = None,
+    on_budget_exceeded: Callable[[], None] | None = None,
 ) -> RCA:
     """Investiga o alerta. Nunca levanta exceção, exceto `ConsentRequired` (erro de configuração).
 
     `past`: incidentes anteriores semelhantes (`PastIncident`), entregues como dado não confiável
     e sem id: nunca são evidência citável (os ids E1.. vêm só das ferramentas desta investigação).
-    `runbooks`: roteiros do operador (`Runbook`), com o mesmo tratamento: dado não confiável, sem id."""
+    `runbooks`: roteiros do operador (`Runbook`), com o mesmo tratamento: dado não confiável, sem id.
+    `max_tokens`: teto total de tokens (entrada + saída) por investigação; 0 desativa."""
     inv = _Investigation(tools)
     specs = inv.specs()
+    used_tokens = 0
     messages = [
         Message(role="system", content=p.SYSTEM_PROMPT),
         Message(
@@ -197,9 +203,18 @@ async def investigate(
             # Só o tipo: a mensagem pode conter trechos do pedido.
             log.warning(t.AVISO_LLM_FALHA_INVESTIGACAO.format(tipo=type(exc).__name__))
             return inv.unknown()
+        if response.usage is not None:
+            used_tokens += response.usage.total_tokens
+            if on_usage is not None:
+                on_usage(response.usage)
         final = next((c for c in response.tool_calls if c.name == p.FINAL_TOOL_NAME), None)
         if final is not None:
             return inv.conclude(final.args)
+        if max_tokens > 0 and used_tokens >= max_tokens:
+            log.warning(t.AVISO_LLM_TETO_TOKENS.format(usados=used_tokens, limite=max_tokens))
+            if on_budget_exceeded is not None:
+                on_budget_exceeded()
+            return inv.unknown()
         if not response.tool_calls:
             # Texto livre nunca vira RCA.
             if response.text:  # provedores rejeitam turno de assistente vazio

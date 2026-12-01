@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from aisre import strings_pt as t
-from aisre.llm.base import LLMResponse, Message, ToolCall
+from aisre.llm.base import LLMResponse, Message, TokenUsage, ToolCall
 
 
 def to_anthropic_request(messages: list[Message], tools: list[dict]) -> tuple[str, list[dict], list[dict]]:
@@ -63,4 +63,14 @@ class AnthropicProvider:
             raise RuntimeError(t.ERRO_LLM_FALHA.format(detalhe=type(exc).__name__)) from None
         texts = [b.text for b in resp.content if b.type == "text"]
         calls = [ToolCall(id=b.id, name=b.name, args=dict(b.input)) for b in resp.content if b.type == "tool_use"]
-        return LLMResponse(text="".join(texts) or None, tool_calls=calls)
+        raw_usage = getattr(resp, "usage", None)
+        usage = None
+        if raw_usage is not None:
+            inp = getattr(raw_usage, "input_tokens", None)
+            out = getattr(raw_usage, "output_tokens", None)
+            if isinstance(inp, int) or isinstance(out, int):
+                usage = TokenUsage(
+                    input_tokens=inp if isinstance(inp, int) and inp >= 0 else 0,
+                    output_tokens=out if isinstance(out, int) and out >= 0 else 0,
+                )
+        return LLMResponse(text="".join(texts) or None, tool_calls=calls, usage=usage)

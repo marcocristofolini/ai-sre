@@ -19,6 +19,7 @@ from aisre.api import (
     routes_auth,
     routes_incidents,
     routes_integrations,
+    routes_metrics,
     routes_risk,
     routes_scoreboard,
     routes_slack,
@@ -28,6 +29,7 @@ from aisre.auth import LoginThrottle
 from aisre.config import Settings
 from aisre.db import MemoryStore, Store
 from aisre.memory import Memory
+from aisre.metrics import Metrics
 from aisre.predict.wiring import Predictive
 from aisre.slack import make_hook
 from aisre.tools.prometheus import PrometheusTool
@@ -118,7 +120,8 @@ def create_app(
     app.state.settings = settings
     app.state.store = store
     app.state.memory = Memory(store)
-    app.state.investigator = investigator or default_investigator(settings, app.state.memory)
+    app.state.metrics = Metrics()
+    app.state.investigator = investigator or default_investigator(settings, app.state.memory, app.state.metrics)
     # Registro por app (não global): cada app publica no Slack com a sua configuração.
     app.state.rca_hooks = [make_hook(settings, slack_transport)]
     app.state.predictive = None
@@ -140,6 +143,7 @@ def create_app(
     app.include_router(routes_risk.router)
     app.include_router(routes_scoreboard.router)
     app.include_router(routes_integrations.router)
+    app.include_router(routes_metrics.router)
     app.include_router(routes_slack.router)
     dist = Path(settings.web_dist_dir) if settings.web_dist_dir else Path(__file__).resolve().parents[3] / "web" / "dist"
     if (dist / "index.html").is_file():  # por último: as rotas da API têm precedência
