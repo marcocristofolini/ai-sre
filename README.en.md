@@ -12,10 +12,13 @@ Single-tenant, installed with Helm, Apache-2.0. Not a hosted service and not mon
 
 ## Current status (read before using)
 
-- **Verified so far:** the test suite (fake backends), chart rendering with a real `helm`, the release workflow, and
-  the evaluation harness (`make eval`, `make eval-full`) against a real `kind` cluster in Docker.
-- **Not verified yet:** `helm install` against a real production-like cluster, Postgres with pgvector in production, real
-  Slack (signature and approve button), the dashboard in a real browser, and any real user. Expect rough edges.
+- **Verified so far:** the test suite, GitHub Actions CI (Python 3.12/3.13, Node 22, Helm lint/template, and Postgres +
+  `pgvector/pgvector:0.8.0-pg17` integration tests), `helm install` in `kind` (`v0.1.1`), the release workflow, and
+  the evaluation harness (`make eval`, `make eval-full`, with `--runs N` / `AISRE_EVAL_RUNS`) against a real `kind`
+  cluster in Docker.
+- **Not verified yet:** `helm install` with Ingress on a production-like cluster, real Slack (signature and approve
+  button), predictive module against a real Prometheus, the dashboard in a real browser, and any real user. Expect rough
+  edges.
 - **Accuracy: only a preliminary, noisy measurement.** See below. Do not treat it as the product's accuracy.
 - The UI and user-facing texts are in **Portuguese** only for now. Contributions for i18n are welcome.
 
@@ -83,10 +86,11 @@ disk pressure), one run per scenario. **These are not product accuracy figures**
 
 In the 3 / 7 run the agent was right on OOM, crash loop and DNS; it described only the symptom (OOM) for the gradual leak;
 answered "ephemeral-storage exhaustion with eviction" for disk pressure (probably a false negative of the grader's
-synonym list, deliberately not tuned after seeing the result); and said "I don't know" for the two latency scenarios
-(not yet investigated). The same model scored 1 / 7 and 3 / 7 in two runs, so a trustworthy number needs repeated runs
-per scenario and more scenarios. Reproduce with `make eval` / `make eval-full` (see the Portuguese README for the
-environment variables and chart versions).
+synonym list, deliberately not tuned after seeing the result); and said "I don't know" for the two latency scenarios (those manifests had no traffic or `/metrics` endpoint at the
+time — now fixed along with Prometheus pod scraping, pending a new multi-run measurement). The same model scored 1 / 7
+and 3 / 7 in two runs, so a trustworthy number needs repeated runs per scenario (`--runs N` / `AISRE_EVAL_RUNS`) and
+more scenarios. Reproduce with `make eval` / `make eval-full` (see the Portuguese README for the environment variables
+and chart versions).
 
 ## Contributing
 

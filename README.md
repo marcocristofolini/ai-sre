@@ -11,10 +11,11 @@ aprovação e um módulo preditivo (Isolation Forest sobre métricas do Promethe
 
 ## Estado atual (leia antes de usar)
 
-- **Verificado até aqui:** a suíte de testes (backends falsos), a renderização do chart com `helm` real (testes de
-  deploy) e o harness (`make eval` e `make eval-full`) contra um cluster `kind` real em Docker, em 2026-11-24. **Ainda
-  NÃO verificado:** instalação do chart (`helm install`) em cluster, Postgres com pgvector real, Slack real, navegador
-  real para o dashboard e a primeira execução do CI no GitHub.
+- **Verificado até aqui:** a suíte de testes, o CI no GitHub Actions (Python 3.12/3.13, Node 22, Helm lint/template e
+  testes de integração com Postgres + `pgvector/pgvector:0.8.0-pg17`), a instalação do chart (`helm install`) em
+  `kind` (`v0.1.1`) e o harness (`make eval` e `make eval-full`) contra um cluster `kind` real em Docker. **Ainda
+  NÃO verificado:** cluster tipo produção com Ingress, Slack real, módulo preditivo em produção e navegador real para o
+  dashboard.
 - **Precisão: só uma medição preliminar e ruidosa** (veja [Resultados medidos](#resultados-medidos-preliminares)).
   O placar mede cenários sintéticos de falha injetada, não produção. Sem ferramentas de métricas/logs (`make eval`),
   cenários que exigem Prometheus, Loki ou GitHub aparecem como "não medível neste ambiente", fora do total.
@@ -27,7 +28,8 @@ aprovação e um módulo preditivo (Isolation Forest sobre métricas do Promethe
 - **Runbooks** (Markdown do operador, `AISRE_RUNBOOKS_DIR`; Helm `runbooks.configMap`): os `AISRE_RUNBOOKS_TOP_K` (padrão 2)
   que casam com o alerta vão ao agente como contexto **não confiável**, sem id citável (nunca evidência). Veja
   [docs/runbooks.md](docs/runbooks.md). Ainda não medido no harness quanto ao ganho de precisão.
-- Os testes de integração com Postgres (`tests/test_db_postgres.py`) rodam só com `AISRE_TEST_DATABASE_URL`.
+- Os testes de integração com Postgres (`tests/test_db_postgres.py`) rodam automaticamente no CI com
+  `pgvector/pgvector:0.8.0-pg17` e localmente quando `AISRE_TEST_DATABASE_URL` está definida.
 - Licença: Apache-2.0 (veja `LICENSE` e `NOTICE`; copyright 2026 Marco Fabricio Cristofolini).
 
 ## Screenshots
@@ -166,8 +168,9 @@ Sem `AISRE_DATABASE_URL`, os incidentes ficam só em memória. Todas as variáve
 ## Placar sintético (`make eval`)
 
 ```bash
-make eval                       # cria o cluster kind aisre-eval, injeta as falhas, gera eval/scoreboard.json, remove o cluster
-AISRE_EVAL_AGENT=1 make eval    # usa o agente real (provedor e ferramentas por AISRE_*)
+make eval                                     # cria o cluster kind aisre-eval, injeta as falhas, gera eval/scoreboard.json, remove o cluster
+AISRE_EVAL_AGENT=1 make eval                  # usa o agente real (provedor e ferramentas por AISRE_*)
+AISRE_EVAL_AGENT=1 AISRE_EVAL_RUNS=3 make eval # repete a investigação N vezes por cenário medível (também aceito via --runs N)
 ```
 
 Requer `kind`, `kubectl` e Docker. O harness recusa `KUBECONFIG` vazio e qualquer contexto diferente de
@@ -200,7 +203,9 @@ Na última execução (3 de 7): acertaram `oom-kill`, `crashloop-bad-config` e `
 `memory-leak-gradual` (o agente descreveu o sintoma, OOM, e não o vazamento gradual), `node-disk-pressure` (o agente
 respondeu esgotamento de `ephemeral-storage` com eviction, que o corretor não aceita como "DiskPressure"; é provável
 falso negativo dos sinônimos, não ajustados para não adequar a nota ao resultado) e `bad-deploy-latency` e
-`latency-creep` (o agente respondeu "não sei"). As causas desses dois últimos não foram investigadas.
+`latency-creep` (o agente respondeu "não sei" porque, naquela versão, os manifestos não geravam tráfego nem expunham
+`/metrics` para o Prometheus — já corrigido nos manifestos e na raspagem do `eval-full`, aguardando nova bateria com
+`AISRE_EVAL_RUNS`).
 
 O mesmo modelo deu 1 de 7 e 3 de 7 em duas execuções, então qualquer número publicado exige repetições por cenário e
 mais cenários. A calibração da confiança também é fraca na amostra atual.
@@ -219,9 +224,10 @@ rede e nenhum foi inventado. Para fixar por digest: `docker buildx imagetools in
 
 ## CI
 
-`.github/workflows/ci.yml`: Python 3.12/3.13 (`pytest -W error`), Node 22 (`npm ci`, testes, build) e `helm lint` /
-`helm template` / testes de renderização com Helm fixo (`azure/setup-helm`). Permissões `contents: read`, sem
-segredos. **Nunca foi executado** (escrito sem acesso ao GitHub Actions).
+`.github/workflows/ci.yml`: Python 3.12/3.13 (`pytest -W error`), Node 22 (`npm ci`, testes, build), `helm lint` /
+`helm template` / testes de renderização com Helm fixo (`azure/setup-helm`) e testes de integração contra Postgres +
+pgvector (`pgvector/pgvector:0.8.0-pg17`, `tests/test_db_postgres.py`). Permissões `contents: read`, sem segredos.
+Verificado no GitHub Actions.
 
 ## Releases (imagem Docker e chart Helm)
 
@@ -238,16 +244,13 @@ execução real pendente) e usa só o `GITHUB_TOKEN`.
 
 ## Pendências
 
-Precisam de infraestrutura real (nada disto foi verificado):
+Precisam de infraestrutura real (ainda não verificado):
 
-- Placar de precisão confiável: repetições por cenário, mais cenários, um modelo maior de produção e a investigação
-  dos cenários em que o agente respondeu "não sei". (`make eval` e `make eval-full` já funcionam em `kind`.)
-- `helm install` do chart em cluster e o Ingress novo (a renderização com `helm` real já é testada; os testes são
-  pulados quando não há `helm`).
-- Postgres com pgvector (imagem `pgvector/pgvector:0.8.0-pg17`): `AISRE_TEST_DATABASE_URL` para
-  `tests/test_db_postgres.py` (inclui a exclusão do incidente atual na memória) e a migração 0002.
-- Slack real (assinatura, botão de aprovação, `slack.enabled` + Interactivity) e LLM real.
-- Navegador real para o dashboard (os testes usam jsdom) e a primeira execução do CI.
+- Placar de precisão confiável: nova bateria em `kind` com repetições (`AISRE_EVAL_RUNS=3` ou `--runs N`) após a
+  correção dos cenários de latência, mais cenários e um modelo maior de produção.
+- Instalação do chart em cluster tipo produção com Ingress (`helm install` básico já foi verificado em `kind`).
+- Slack real (assinatura, botão de aprovação, `slack.enabled` + Interactivity) e módulo preditivo contra Prometheus real.
+- Navegador real para o dashboard (os testes usam jsdom).
 
 Decisões do dono do projeto:
 
