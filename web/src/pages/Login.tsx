@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { api, ApiError } from "../api";
+import { BrandMark } from "../components";
 import { S } from "../strings.pt";
 
 export function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
@@ -24,7 +25,14 @@ export function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
 
   return (
     <main className="login">
-      <form className="card" onSubmit={submit}>
+      <form className="card login-card" onSubmit={submit}>
+        <div className="login-brand">
+          <span className="login-brand-name">
+            <BrandMark />
+            <span>{S.app.nome}</span>
+          </span>
+          <span className="tag">{S.app.somenteLeitura}</span>
+        </div>
         <h1>{S.login.titulo}</h1>
         <label>
           {S.login.usuario}
@@ -34,8 +42,14 @@ export function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
           {S.login.senha}
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
         </label>
-        {error && <p role="alert" className="error">{error}</p>}
-        <button type="submit" className="primary" disabled={busy}>{S.login.entrar}</button>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="primary" disabled={busy}>
+          {S.login.entrar}
+        </button>
       </form>
     </main>
   );

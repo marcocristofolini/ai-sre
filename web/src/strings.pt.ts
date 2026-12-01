@@ -1,6 +1,13 @@
 // Todas as strings da interface (português). Para outro idioma, troque este arquivo.
 export const S = {
-  app: { nome: "aisre", carregando: "Carregando…", erroGenerico: "Não foi possível carregar os dados.", tentarNovamente: "Tentar novamente" },
+  app: {
+    nome: "aisre",
+    carregando: "Carregando…",
+    erroGenerico: "Não foi possível carregar os dados.",
+    tentarNovamente: "Tentar novamente",
+    pularParaConteudo: "Pular para o conteúdo",
+    somenteLeitura: "Somente leitura",
+  },
   nav: { incidentes: "Incidentes", risco: "Risco", precisao: "Precisão", integracoes: "Integrações", sair: "Sair", usuario: "Usuário" },
   login: {
     titulo: "Entrar",
@@ -12,9 +19,12 @@ export const S = {
   incidentes: {
     titulo: "Incidentes",
     vazio: "Nenhum incidente registrado ainda.",
+    vazioFiltro: "Nenhum incidente neste filtro.",
     status: { investigating: "Investigando…", done: "RCA pronto", failed: "Investigação falhou" } as Record<string, string>,
     naoSeiResumo: "Não sei a causa",
     atualizar: "Atualizar",
+    filtros: { todos: "Todos", investigating: "Em andamento", done: "Concluídos", failed: "Com falha" } as Record<string, string>,
+    resumo: { total: "Total", investigando: "Em andamento", prontos: "Concluídos", atencao: "Não sei / falha" },
   },
   incidente: {
     voltar: "← Incidentes",
@@ -30,6 +40,8 @@ export const S = {
     confianca: (pct: number) => `Confiança ${pct}%`,
     nivel: { alta: "alta", media: "média", baixa: "baixa" },
     comando: "Comando sugerido",
+    copiar: "Copiar",
+    copiado: "Copiado",
     comandoNaoExecutado: "Este comando não é executado pelo produto; a aprovação só é registrada.",
     comandoGeradoPorIa: "Atenção: comando gerado por IA a partir de dados não confiáveis; revise antes de executar manualmente.",
     comandoForaListaLeitura:
