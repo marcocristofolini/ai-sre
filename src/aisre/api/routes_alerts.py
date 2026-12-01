@@ -78,14 +78,7 @@ async def _await_without_lifespan(tasks: list[asyncio.Task]) -> None:
         await asyncio.wait(tasks)
 
 
-@router.post("/alerts/webhook", status_code=202)
-async def webhook(request: Request):
-    app = request.app
-    settings = app.state.settings
-    denied = _check_token(request, settings)
-    if denied is not None:
-        return denied
-    limit = settings.max_webhook_body_bytes
+async def _read_body(request: Request, limit: int) -> bytes | JSONResponse:
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > limit:
         return _error(413, t.ERRO_WEBHOOK_MUITO_GRANDE.format(limite=limit))
@@ -94,6 +87,17 @@ async def webhook(request: Request):
         raw += chunk
         if len(raw) > limit:
             return _error(413, t.ERRO_WEBHOOK_MUITO_GRANDE.format(limite=limit))
+    return raw
+
+
+def _invalid_detail(exc: ValidationError | ValueError) -> str:
+    # Nunca ecoa o valor recebido; apenas o campo/motivo.
+    if isinstance(exc, ValidationError):
+        return ", ".join(".".join(str(p) for p in e["loc"]) for e in exc.errors())
+    return str(exc)
+
+
+def _parse_firing_alerts(raw: bytes) -> list[Alert] | JSONResponse:
     try:
         body = json.loads(raw)
     except (ValueError, RecursionError):  # UnicodeDecodeError é ValueError
@@ -110,14 +114,25 @@ async def webhook(request: Request):
             if not name:
                 raise ValueError(t.ERRO_ALERTA_SEM_NOME)
         except (ValidationError, ValueError) as exc:
-            # Nunca ecoa o valor recebido; apenas o campo/motivo.
-            if isinstance(exc, ValidationError):
-                detail = ", ".join(".".join(str(p) for p in e["loc"]) for e in exc.errors())
-            else:
-                detail = str(exc)
-            return _error(422, t.ERRO_WEBHOOK_ALERTA_INVALIDO.format(indice=index, detalhe=detail))
+            return _error(422, t.ERRO_WEBHOOK_ALERTA_INVALIDO.format(indice=index, detalhe=_invalid_detail(exc)))
         if am.status == "firing":
             alerts.append(Alert(name=name, labels=am.labels, fired_at=am.startsAt))
+    return alerts
+
+
+@router.post("/alerts/webhook", status_code=202)
+async def webhook(request: Request):
+    app = request.app
+    settings = app.state.settings
+    denied = _check_token(request, settings)
+    if denied is not None:
+        return denied
+    raw = await _read_body(request, settings.max_webhook_body_bytes)
+    if isinstance(raw, JSONResponse):
+        return raw
+    alerts = _parse_firing_alerts(raw)
+    if isinstance(alerts, JSONResponse):
+        return alerts
 
     # O limite conta só alertas firing; o excesso é descartado com 202 (o Alertmanager não reenvia 4xx).
     truncated = None
