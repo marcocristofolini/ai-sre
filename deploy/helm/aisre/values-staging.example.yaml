@@ -1,0 +1,97 @@
+# Exemplo de valores para ambiente de STAGING (sem segredos — use Secrets existentes).
+# Uso:
+#   helm upgrade --install aisre oci://ghcr.io/marcocristofolini/charts/aisre \
+#     --version 0.2.0 -n aisre-staging -f values-staging.example.yaml --wait --timeout 6m
+
+secrets:
+  existingSecret: aisre-secrets
+  create: false
+
+# --- LLM: local por padrão (nenhum dado sai do cluster) ---
+llm:
+  provider: local
+  externalConsent: false
+  maxTokensPerInvestigation: 60000
+  local:
+    url: http://ollama.llm.svc:11434
+    model: qwen2.5:14b
+  # Para usar provedor externo (Anthropic), troque provider/externalConsent acima
+  # e forneça a chave `llm-api-key` no Secret `aisre-secrets`:
+  # provider: anthropic
+  # externalConsent: true
+  # anthropic:
+  #   model: claude-sonnet-5-5
+
+# --- Postgres + pgvector: embutido com PVC por padrão ---
+postgres:
+  enabled: true
+  auth:
+    existingSecret: aisre-postgres
+  persistence:
+    size: 10Gi
+    storageClass: ""
+  # Para usar Postgres externo gerenciado (com extensão `vector` habilitada),
+  # desative o embutido e aponte o Secret com a chave `database-url`:
+  # enabled: false
+  # external:
+  #   existingSecret: aisre-postgres-external
+
+prometheus:
+  url: http://prometheus-server.monitoring.svc:80
+loki:
+  url: http://loki.monitoring.svc:3100
+kubernetes:
+  enabled: true
+github:
+  repo: ""  # opcional: owner/repo (exige `github-token` somente leitura no Secret)
+
+slack:
+  enabled: false  # true publica /slack/actions no Ingress (Interactivity)
+  channel: ""
+  approvers: []
+
+runbooks:
+  configMap: aisre-runbooks
+  topK: 2
+
+scoreboard:
+  configMap: aisre-scoreboard
+
+auth:
+  adminUser: admin
+  cookieSecure: true
+
+proxy:
+  # Ajuste para o CIDR real dos pods do seu Ingress Controller em staging.
+  forwardedAllowIps: "10.42.0.0/16"
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-staging
+  hosts:
+    - host: aisre-staging.example.com
+  tls:
+    - secretName: aisre-staging-tls
+      hosts:
+        - aisre-staging.example.com
+  webhook:
+    # Mantém /alerts/webhook apenas no Service interno (Alertmanager chama o Service).
+    enabled: false
+
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+
+predict:
+  workloads: []
+  # Exemplo (comece com 1-2 workloads em staging):
+  #   - name: staging/api
+  #     query: sum(container_memory_working_set_bytes{namespace="staging",pod=~"api-.*"})

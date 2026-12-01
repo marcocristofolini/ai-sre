@@ -38,6 +38,7 @@ llm:
   local:
     url: ""                # endpoint compatível com OpenAI, ex.: http://ollama.llm.svc:11434 (o app acrescenta /v1/chat/completions)
     model: ""              # obrigatório na prática com provider=local (vazio: AISRE_LLM_MODEL não é emitido)
+  maxTokensPerInvestigation: 0  # 0 = sem teto explícito; >0 limita tokens (entrada+saída) por investigação
 
 slack:
   enabled: false           # true = o Ingress publica /slack/actions (o Slack precisa alcançá-lo por URL pública)

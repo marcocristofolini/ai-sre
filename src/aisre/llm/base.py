@@ -24,9 +24,19 @@ class Message(BaseModel):
     tool_calls: list[ToolCall] = Field(default_factory=list)
 
 
+class TokenUsage(BaseModel):
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+    @property
+    def total_tokens(self) -> int:
+        return max(0, self.input_tokens) + max(0, self.output_tokens)
+
+
 class LLMResponse(BaseModel):
     text: str | None
     tool_calls: list[ToolCall] = Field(default_factory=list)
+    usage: TokenUsage | None = None
 
 
 @runtime_checkable

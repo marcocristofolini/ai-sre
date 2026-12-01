@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 import httpx
 
 from aisre import strings_pt as t
-from aisre.llm.base import LLMResponse, Message, ToolCall
+from aisre.llm.base import LLMResponse, Message, TokenUsage, ToolCall
 
 
 def to_openai_messages(messages: list[Message]) -> list[dict]:
@@ -97,14 +97,25 @@ class LocalProvider:
                 for x in tools
             ]
         try:
-            msg = await self._post_with_retry(body)
+            payload = await self._post_with_retry(body)
+            msg = payload["choices"][0]["message"]
             calls = [
                 ToolCall(id=c["id"], name=c["function"]["name"], args=json.loads(c["function"]["arguments"] or "{}"))
                 for c in msg.get("tool_calls") or []
             ]
-        except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
+        except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError) as exc:
             raise RuntimeError(t.ERRO_LLM_FALHA.format(detalhe=type(exc).__name__)) from None
-        return LLMResponse(text=msg.get("content") or None, tool_calls=calls)
+        usage = None
+        raw_usage = payload.get("usage") if isinstance(payload, dict) else None
+        if isinstance(raw_usage, dict):
+            inp = raw_usage.get("prompt_tokens")
+            out = raw_usage.get("completion_tokens")
+            if isinstance(inp, int) or isinstance(out, int):
+                usage = TokenUsage(
+                    input_tokens=inp if isinstance(inp, int) and inp >= 0 else 0,
+                    output_tokens=out if isinstance(out, int) and out >= 0 else 0,
+                )
+        return LLMResponse(text=msg.get("content") or None, tool_calls=calls, usage=usage)
 
     async def _post_with_retry(self, body: dict) -> dict:
         for delay in (*_RETRY_DELAYS, None):
@@ -114,7 +125,7 @@ class LocalProvider:
                 ) as http:
                     resp = await http.post(self._url, json=body, headers=self._headers)
                     resp.raise_for_status()
-                    return resp.json()["choices"][0]["message"]
+                    return resp.json()
             except httpx.HTTPError as exc:
                 if delay is None or not _transient(exc):
                     raise
