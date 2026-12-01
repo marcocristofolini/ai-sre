@@ -14,6 +14,7 @@ class GradedResult(BaseModel):
     confidence: float
     measurable: bool = True
     reason: str | None = None  # motivo quando não medível (ou falha de injeção)
+    run: int | None = None  # índice da repetição (1..N) quando runs > 1
 
 
 class CalibrationBin(BaseModel):
@@ -35,6 +36,7 @@ class Scoreboard(BaseModel):
     git_commit: str | None = None
     enabled_tools: list[str] | None = None  # None = não verificado (todas as medições contam)
     not_measurable: int = 0
+    runs: int = 1  # repetições por cenário medível
     scenarios: list[GradedResult] = []
 
 
@@ -85,6 +87,7 @@ def scoreboard(
     timestamp: str | None = None,
     git_commit: str | None = None,
     enabled_tools: list[str] | None = None,
+    runs: int = 1,
 ) -> Scoreboard:
     measured = [r for r in results if r.measurable]
     return Scoreboard(
@@ -100,5 +103,6 @@ def scoreboard(
         git_commit=git_commit,
         enabled_tools=enabled_tools,
         not_measurable=len(results) - len(measured),
+        runs=runs,
         scenarios=results,
     )

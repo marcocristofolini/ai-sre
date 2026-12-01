@@ -28,6 +28,8 @@ MANIFESTS_DIR = REPO_ROOT / "harness" / "manifests"
 EVAL_ALERT_NAME = "AisreEvalCenario"
 AGENT_FLAG = "--agent"
 AGENT_ENV = "AISRE_EVAL_AGENT"
+RUNS_FLAG = "--runs"
+RUNS_ENV = "AISRE_EVAL_RUNS"
 ALLOW_NON_KIND_FLAG = "--allow-non-kind"
 KIND_CONTEXT = "kind-aisre-eval"  # contexto que `kind create cluster --name aisre-eval` grava
 POLL_SECONDS = 5.0
@@ -153,12 +155,17 @@ def run_all(
     settle: Callable[[Scenario, str], None] = settle,
     enabled_tools: set[str] | None = None,
     git_commit: str | None = None,
+    runs: int = 1,
 ) -> Scoreboard:
     """Roda os cenários e devolve o placar.
 
     `enabled_tools`: ferramentas habilitadas no ambiente; cenários cujas evidências exigem só
     ferramentas ausentes NÃO são injetados e saem do total ("não medível", com motivo).
-    None = não verificado (todos contam)."""
+    None = não verificado (todos contam).
+    `runs`: número de repetições da investigação por cenário medível (>= 1); a falha é injetada
+    e limpa uma única vez por cenário."""
+    if runs < 1:
+        raise ValueError("runs deve ser >= 1")
     results: list[GradedResult] = []
     injection_errors = 0
 
@@ -188,24 +195,29 @@ def run_all(
             results.append(GradedResult(scenario_id=scenario.id, correct=False, confidence=0.0, reason=reason))
             continue
         try:
-            rca = investigate(scenario)
-            print(
-                f"diag: {scenario.id} causa={rca.cause!r} confianca={rca.confidence} desconhecido={rca.unknown}",
-                file=sys.stderr,
-            )
-            result = GradedResult(
-                scenario_id=scenario.id,
-                correct=grade(rca, scenario),
-                confidence=rca.confidence,
-            )
-        except ConsentRequired:
-            raise  # erro de configuração: o operador precisa ver (o cleanup roda no finally)
-        except Exception as exc:
-            print(f"diag: {scenario.id} investiga??o falhou ({type(exc).__name__})", file=sys.stderr)
-            result = GradedResult(scenario_id=scenario.id, correct=False, confidence=0.0)
+            for run_idx in range(1, runs + 1):
+                run_num = run_idx if runs > 1 else None
+                run_tag = f" run={run_idx}/{runs}" if runs > 1 else ""
+                try:
+                    rca = investigate(scenario)
+                    print(
+                        f"diag: {scenario.id}{run_tag} causa={rca.cause!r} confianca={rca.confidence} desconhecido={rca.unknown}",
+                        file=sys.stderr,
+                    )
+                    result = GradedResult(
+                        scenario_id=scenario.id,
+                        correct=grade(rca, scenario),
+                        confidence=rca.confidence,
+                        run=run_num,
+                    )
+                except ConsentRequired:
+                    raise  # erro de configuração: o operador precisa ver (o cleanup roda no finally)
+                except Exception as exc:
+                    print(f"diag: {scenario.id}{run_tag} investigação falhou ({type(exc).__name__})", file=sys.stderr)
+                    result = GradedResult(scenario_id=scenario.id, correct=False, confidence=0.0, run=run_num)
+                results.append(result)
         finally:
             _safe_cleanup(handle)
-        results.append(result)
     return scoreboard(
         results,
         model,
@@ -213,6 +225,7 @@ def run_all(
         timestamp=datetime.now(UTC).isoformat(),
         git_commit=git_commit,
         enabled_tools=None if enabled_tools is None else sorted(enabled_tools),
+        runs=runs,
     )
 
 
@@ -254,16 +267,49 @@ def agent_investigator(
     return _investigate
 
 
+def _parse_runs(argv: list[str]) -> tuple[int, list[str]]:
+    """Extrai `--runs N` / `--runs=N` (ou `AISRE_EVAL_RUNS`); devolve `(runs, args_restantes)`."""
+    raw: str | None = None
+    rest: list[str] = []
+    it = iter(argv)
+    for arg in it:
+        if arg == RUNS_FLAG:
+            try:
+                raw = next(it)
+            except StopIteration as exc:
+                raise ValueError("--runs exige um inteiro >= 1") from exc
+        elif arg.startswith(f"{RUNS_FLAG}="):
+            raw = arg.split("=", 1)[1]
+        else:
+            rest.append(arg)
+    if raw is None:
+        env_raw = os.environ.get(RUNS_ENV)
+        raw = env_raw if env_raw is not None and env_raw != "" else "1"
+    try:
+        runs = int(raw)
+    except ValueError as exc:
+        raise ValueError(f"--runs inválido ({raw!r}): informe um inteiro >= 1") from exc
+    if runs < 1:
+        raise ValueError(f"--runs inválido ({runs}): informe um inteiro >= 1")
+    return runs, rest
+
+
 def main(argv: list[str]) -> int:
-    """Uso: python -m aisre.harness.runner <saida.json> [--agent] [--allow-non-kind].
+    """Uso: python -m aisre.harness.runner <saida.json> [--agent] [--runs N] [--allow-non-kind].
 
     Sem `--agent` (ou AISRE_EVAL_AGENT=1) o investigador responde sempre 'desconhecido'.
-    Com ele, provedor e ferramentas vêm das configurações AISRE_*. KUBECONFIG é obrigatório e o
-    contexto atual precisa ser `kind-aisre-eval`, salvo `--allow-non-kind` explícito.
+    Com ele, provedor e ferramentas vêm das configurações AISRE_*. `--runs N` (ou AISRE_EVAL_RUNS=N)
+    repete a investigação N vezes por cenário medível. KUBECONFIG é obrigatório e o contexto atual
+    precisa ser `kind-aisre-eval`, salvo `--allow-non-kind` explícito.
     """
-    use_agent = AGENT_FLAG in argv or os.environ.get(AGENT_ENV) == "1"
-    allow_non_kind = ALLOW_NON_KIND_FLAG in argv
-    args = [a for a in argv if a not in (AGENT_FLAG, ALLOW_NON_KIND_FLAG)]
+    try:
+        runs, cleaned_argv = _parse_runs(argv)
+    except ValueError as exc:
+        print(f"erro: {exc}", file=sys.stderr)
+        return 2
+    use_agent = AGENT_FLAG in cleaned_argv or os.environ.get(AGENT_ENV) == "1"
+    allow_non_kind = ALLOW_NON_KIND_FLAG in cleaned_argv
+    args = [a for a in cleaned_argv if a not in (AGENT_FLAG, ALLOW_NON_KIND_FLAG)]
     out = Path(args[0]) if args else Path("eval/scoreboard.json")
     kubeconfig = os.environ.get("KUBECONFIG", "")
     error = check_target_cluster(kubeconfig, allow_non_kind)
@@ -289,6 +335,7 @@ def main(argv: list[str]) -> int:
             kubeconfig=kubeconfig,
             enabled_tools={tool.name for tool in tools},
             git_commit=git_commit(),
+            runs=runs,
         )
     except ConsentRequired as exc:
         print(t.ERRO_EVAL_CONFIGURACAO.format(detalhe=exc), file=sys.stderr)
